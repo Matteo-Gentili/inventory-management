@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architecture du système d'inventaire</title>
+<style>
+  :root {
+    --bg: #f8fafc; --surface: #ffffff; --ink: #0f172a; --muted: #64748b; --line: #e2e8f0;
+    --accent: #2563eb; --accent-soft: #eff6ff; --green: #15803d; --green-soft: #f0fdf4;
+    --amber: #b45309; --amber-soft: #fffbeb; --red: #dc2626; --red-soft: #fef2f2;
+    --code-bg: #f1f5f9; --shadow: 0 1px 2px rgba(15,23,42,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0b1120; --surface: #111827; --ink: #e2e8f0; --muted: #94a3b8; --line: #1f2937;
+      --accent: #60a5fa; --accent-soft: #172554; --green: #4ade80; --green-soft: #052e16;
+      --amber: #fbbf24; --amber-soft: #2a1d05; --red: #f87171; --red-soft: #2a0b0b;
+      --code-bg: #1e293b; --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 40px 16px 64px; }
+  header { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 8px; }
+  .eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 10px; font-weight: 650; }
+  h2 { font-size: 19px; margin: 48px 0 6px; font-weight: 620; }
+  h3 { font-size: 15px; margin: 0 0 6px; font-weight: 620; }
+  .lede { color: var(--muted); margin: 0; max-width: 72ch; }
+  .sub { color: var(--muted); margin: 0 0 18px; max-width: 78ch; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 18px; font-size: 14px; }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+  code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code-bg);
+    padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre { margin: 0; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code-bg);
+    padding: 12px 14px; border-radius: 8px; overflow-x: auto; white-space: pre; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; box-shadow: var(--shadow); }
+  .grid { display: grid; gap: 14px; }
+  .g3 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .g2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .card ul { margin: 6px 0 0; padding-left: 18px; }
+  .card li { margin: 3px 0; }
+  button { font: inherit; color: inherit; }
+  .hint { font-size: 13px; color: var(--muted); }
+
+  /* ---------- Diagramme interactif ---------- */
+  .arch { display: grid; grid-template-columns: 1fr 120px 1fr; gap: 0; align-items: stretch; }
+  .zone { border: 1px dashed var(--line); border-radius: 12px; padding: 14px; background: color-mix(in srgb, var(--bg) 60%, var(--surface)); }
+  .zone-title { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin: 2px 4px 12px; }
+  .stack { display: grid; gap: 10px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .node { text-align: left; width: 100%; background: var(--surface); border: 1.5px solid var(--line); border-radius: 9px;
+    padding: 10px 12px; cursor: pointer; transition: border-color .15s, background .15s, box-shadow .2s, transform .15s; position: relative; }
+  .node:hover { border-color: var(--accent); }
+  .node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .node .t { display: block; font-weight: 600; font-size: 14px; }
+  .node .s { display: block; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+  .node.key { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .node.selected { border-color: var(--accent); background: var(--accent-soft); }
+  .node.lit { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); transform: translateY(-1px); }
+  .node .flag { position: absolute; top: 8px; right: 10px; font-size: 11px; color: var(--red); font-weight: 600; }
+  .down { text-align: center; color: var(--muted); font-size: 13px; line-height: 1; margin: -4px 0; user-select: none; }
+  .wire { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 26px; padding: 0 8px; }
+  .link { width: 100%; text-align: center; font-size: 11.5px; font-weight: 600; }
+  .link .bar { height: 2px; background: var(--accent); position: relative; margin: 4px 0; border-radius: 2px; }
+  .link .bar::after { content: ""; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left: 7px solid var(--accent); border-right: 0; }
+  .link.back .bar::after { right: auto; left: -1px; border-left: 0; border-right: 7px solid var(--accent); }
+  .link.bad { color: var(--red); }
+  .link.bad .bar { background: repeating-linear-gradient(90deg, var(--red) 0 6px, transparent 6px 10px); }
+  .link.bad .bar::after { border-left-color: var(--red); }
+  .link.a { color: var(--accent); }
+  .link .m { display: block; font-weight: 400; color: var(--muted); }
+  .packet { position: absolute; top: -4px; left: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); opacity: 0; }
+  .packet.go { animation: go .9s ease-in-out forwards; }
+  .packet.back { animation: back .9s ease-in-out forwards; background: var(--green); }
+  @keyframes go { 0% { left: 0; opacity: 1 } 100% { left: calc(100% - 10px); opacity: 1 } }
+  @keyframes back { 0% { left: calc(100% - 10px); opacity: 1 } 100% { left: 0; opacity: 1 } }
+
+  .detail { margin-top: 14px; border-left: 3px solid var(--accent); }
+  .detail .path { font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+  .detail p { margin: 6px 0; }
+  .detail pre { margin-top: 10px; }
+
+  /* ---------- Simulateur ---------- */
+  .sim { display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; }
+  .controls { display: grid; gap: 12px; }
+  label.f { display: grid; gap: 4px; font-size: 13px; color: var(--muted); font-weight: 550; }
+  select { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 10px; width: 100%; }
+  select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: var(--surface); padding: 6px 12px; cursor: pointer; font-size: 13px; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .btn { border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 8px; padding: 8px 14px;
+    cursor: pointer; font-weight: 600; font-size: 14px; }
+  .btn:hover { filter: brightness(1.08); }
+  .btn.ghost { background: transparent; color: var(--accent); }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .url { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code-bg); padding: 10px 12px;
+    border-radius: 8px; overflow-wrap: anywhere; }
+  .url .q { color: var(--accent); font-weight: 600; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0; }
+  .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; }
+  .kpi .l { font-size: 12px; color: var(--muted); }
+  .kpi .v { font-size: 21px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.3; }
+  .kpi .d { font-size: 12px; color: var(--muted); }
+  .kpi.flash { animation: flash .6s ease; }
+  @keyframes flash { 0% { background: var(--green-soft); } 100% { background: var(--surface); } }
+  .counts { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+  details.raw summary { cursor: pointer; font-size: 13px; color: var(--accent); margin-bottom: 8px; }
+
+  /* ---------- Étapes ---------- */
+  .steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  .steps li { counter-increment: s; position: relative; padding: 12px 16px 12px 52px; background: var(--surface);
+    border: 1px solid var(--line); border-radius: 10px; transition: border-color .2s, background .2s; }
+  .steps li::before { content: counter(s); position: absolute; left: 16px; top: 12px; width: 24px; height: 24px;
+    border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 650;
+    display: grid; place-items: center; transition: background .2s, color .2s; }
+  .steps li.active { border-color: var(--accent); background: var(--accent-soft); }
+  .steps li.active::before { background: var(--accent); color: #fff; }
+  .steps li.done::before { background: var(--green-soft); color: var(--green); }
+  .steps .where { display: block; font-size: 13px; color: var(--muted); }
+  .steps .live { display: block; font-size: 13px; margin-top: 4px; }
+  .steps .live:empty { display: none; }
+
+  /* ---------- Tableau API ---------- */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--surface); }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; background: var(--bg); }
+  tr:last-child td { border-bottom: none; }
+  tr.hidden { display: none; }
+  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px;
+    background: var(--accent-soft); color: var(--accent); margin: 0 6px 2px 0; font-weight: 550; }
+  .bad { color: var(--red); font-weight: 600; }
+
+  /* ---------- Points d'attention ---------- */
+  details.gap { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: 0 10px 10px 0; padding: 10px 16px; margin: 10px 0; }
+  details.gap.red { border-left-color: var(--red); }
+  details.gap summary { cursor: pointer; font-weight: 600; }
+  details.gap p { margin: 8px 0 4px; }
+
+  footer { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+
+  @media (max-width: 860px) {
+    .arch { grid-template-columns: 1fr; }
+    .wire { flex-direction: row; padding: 14px 0; gap: 12px; }
+    .link { transform: none; }
+    .link .bar { transform: rotate(90deg); width: 40px; margin: 18px auto; }
+    .sim { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) { h1 { font-size: 23px; } .wrap { padding-top: 28px; } .row2 { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">Vue d'ensemble de l'architecture</p>
+  <h1>Système de gestion des stocks d'usine</h1>
+  <p class="lede">Une application de démonstration à deux niveaux : une application Vue 3 monopage dialogue en HTTP avec un service FastAPI. Le service garde toutes les données en mémoire, chargées depuis des fichiers JSON au démarrage. Ni base de données, ni authentification, ni écriture persistante.</p>
+  <nav class="toc">
+    <a href="#systeme">Schéma du système</a>
+    <a href="#simulateur">Simulateur de requête</a>
+    <a href="#flux">Flux de données</a>
+    <a href="#stack">Technologies</a>
+    <a href="#api">Points d'accès de l'API</a>
+    <a href="#donnees">Modèle de données</a>
+    <a href="#limites">Points d'attention</a>
+  </nav>
+</header>
+
+<!-- ================= Schéma ================= -->
+<section id="systeme">
+  <h2>Schéma du système</h2>
+  <p class="sub">Deux processus sur la même machine. Le navigateur charge l'application depuis le serveur de développement Vite (port 3000), puis appelle directement l'API (port 8001). <strong>Cliquez sur un bloc</strong> pour voir son rôle, ses fichiers et un extrait de code.</p>
+
+  <div class="arch" id="arch">
+    <div class="zone">
+      <div class="zone-title">Navigateur · Vue 3 · :3000</div>
+      <div class="stack">
+        <button class="node" data-node="views"><span class="t">Vues (vue-router)</span><span class="s">Tableau de bord, Stocks, Commandes, Dépenses, Demande, Rapports</span></button>
+        <div class="down">↓</div>
+        <div class="row2">
+          <button class="node" data-node="shell"><span class="t">Coque App.vue</span><span class="s">Navigation, filtres, profil, langue, tâches</span></button>
+          <button class="node" data-node="modals"><span class="t">Fenêtres modales</span><span class="s">Détail produit, stock, retard, coût, tâches</span></button>
+        </div>
+        <div class="down">↓</div>
+        <button class="node" data-node="composables"><span class="t">Composables (état partagé)</span><span class="s">useFilters · useI18n · useAuth · formatCurrency</span></button>
+        <div class="down">↓</div>
+        <button class="node key" data-node="apijs"><span class="t">api.js · client axios</span><span class="s">Une méthode par point d'accès, construit la requête</span></button>
+      </div>
+    </div>
+
+    <div class="wire" aria-hidden="true">
+      <div class="link a">GET + filtres<div class="bar"><span class="packet" id="pk-go"></span></div><span class="m">requête</span></div>
+      <div class="link a back">JSON<div class="bar"><span class="packet" id="pk-back"></span></div><span class="m">réponse</span></div>
+      <div class="link bad">/api/tasks<div class="bar"></div><span class="m">404 à chaque chargement</span></div>
+    </div>
+
+    <div class="zone">
+      <div class="zone-title">Python · FastAPI + Uvicorn · :8001</div>
+      <div class="stack">
+        <button class="node key" data-node="routes"><span class="t">main.py · routes</span><span class="s">inventory, orders, dashboard, demand, backlog, spending, reports</span></button>
+        <div class="down">↓</div>
+        <button class="node" data-node="filters"><span class="t">Fonctions de filtrage</span><span class="s">apply_filters · filter_by_month</span></button>
+        <div class="down">↓</div>
+        <button class="node" data-node="models"><span class="t">Modèles Pydantic</span><span class="s">Valident et filtrent les champs renvoyés</span></button>
+        <div class="down">↑</div>
+        <button class="node" data-node="mockdata"><span class="t">mock_data.py · listes en mémoire</span><span class="s">Chargées une seule fois à l'import</span></button>
+        <div class="down">↑</div>
+        <button class="node" data-node="json"><span class="t">server/data/*.json</span><span class="s">7 fichiers, régénérés par generate_data.py</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card detail" id="detail" aria-live="polite">
+    <h3 id="d-title">Sélectionnez un bloc du schéma</h3>
+    <p class="path" id="d-path">Chaque bloc correspond à un ou plusieurs fichiers du dépôt.</p>
+    <div id="d-body"><p class="hint">Astuce : lancez le simulateur ci-dessous pour voir la requête traverser le schéma.</p></div>
+  </div>
+</section>
+
+<!-- ================= Simulateur ================= -->
+<section id="simulateur">
+  <h2>Simulateur de requête</h2>
+  <p class="sub">Choisissez des filtres comme dans la barre de l'application. La page reproduit la logique réelle de <code>api.js</code> et de <code>GET /api/dashboard/summary</code> sur les vraies données du dépôt (32 articles, 250 commandes) : les chiffres sont ceux que renverrait le serveur.</p>
+
+  <div class="sim">
+    <div class="card controls">
+      <label class="f">Période
+        <select id="f-month">
+          <option value="all">Tous les mois</option>
+          <optgroup label="Mois (proposés par l'interface)">
+            <option value="2025-01">Janvier 2025</option><option value="2025-02">Février 2025</option>
+            <option value="2025-03">Mars 2025</option><option value="2025-04">Avril 2025</option>
+            <option value="2025-05">Mai 2025</option><option value="2025-06">Juin 2025</option>
+            <option value="2025-07">Juillet 2025</option><option value="2025-08">Août 2025</option>
+            <option value="2025-09">Septembre 2025</option><option value="2025-10">Octobre 2025</option>
+            <option value="2025-11">Novembre 2025</option><option value="2025-12">Décembre 2025</option>
+          </optgroup>
+          <optgroup label="Trimestres (API uniquement)">
+            <option value="Q1-2025">T1 2025</option><option value="Q2-2025">T2 2025</option>
+            <option value="Q3-2025">T3 2025</option><option value="Q4-2025">T4 2025</option>
+          </optgroup>
+        </select>
+      </label>
+      <label class="f">Entrepôt
+        <select id="f-warehouse">
+          <option value="all">Tous</option>
+          <option value="San Francisco">San Francisco</option>
+          <option value="London">Londres</option>
+          <option value="Tokyo">Tokyo</option>
+        </select>
+      </label>
+      <label class="f">Catégorie
+        <select id="f-category">
+          <option value="all">Toutes</option>
+          <option value="circuit boards">Circuits imprimés</option>
+          <option value="sensors">Capteurs</option>
+          <option value="actuators">Actionneurs</option>
+          <option value="controllers">Contrôleurs</option>
+          <option value="power supplies">Alimentations</option>
+        </select>
+      </label>
+      <label class="f">Statut de commande
+        <select id="f-status">
+          <option value="all">Tous</option>
+          <option value="delivered">Livrée</option>
+          <option value="shipped">Expédiée</option>
+          <option value="processing">En traitement</option>
+          <option value="backordered">En rupture</option>
+        </select>
+      </label>
+      <div>
+        <div class="f" style="margin-bottom:4px">Langue de l'application (fixe la devise)</div>
+        <div class="seg" role="group" aria-label="Langue">
+          <button id="loc-en" aria-pressed="true">en · USD</button>
+          <button id="loc-ja" aria-pressed="false">ja · JPY</button>
+        </div>
+      </div>
+      <div class="btns">
+        <button class="btn" id="play">Rejouer le parcours</button>
+        <button class="btn ghost" id="reset">Réinitialiser</button>
+      </div>
+      <p class="hint" style="margin:0">Les filtres se recalculent à chaque changement ; « Rejouer » anime le trajet dans le schéma et les étapes.</p>
+    </div>
+
+    <div class="card">
+      <h3>Requête envoyée par api.js</h3>
+      <div class="url" id="url"></div>
+      <div class="kpis">
+        <div class="kpi" id="k-inv"><div class="l">Valeur du stock</div><div class="v"></div><div class="d">Σ quantité × coût unitaire</div></div>
+        <div class="kpi" id="k-low"><div class="l">Articles sous le seuil</div><div class="v"></div><div class="d">quantité ≤ point de commande</div></div>
+        <div class="kpi" id="k-pend"><div class="l">Commandes en attente</div><div class="v"></div><div class="d">En traitement ou en rupture</div></div>
+        <div class="kpi" id="k-ord"><div class="l">Valeur des commandes</div><div class="v"></div><div class="d">Σ total_value</div></div>
+        <div class="kpi" id="k-back"><div class="l">Retards (backlog)</div><div class="v"></div><div class="d">jamais filtré</div></div>
+      </div>
+      <p class="counts" id="counts"></p>
+      <details class="raw">
+        <summary>Voir la réponse JSON brute</summary>
+        <pre id="raw"></pre>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ================= Flux ================= -->
+<section id="flux">
+  <h2>Flux de données : changement de filtre</h2>
+  <p class="sub">Le chemin d'une requête lorsqu'un utilisateur choisit un filtre sur le tableau de bord. Toutes les vues filtrées suivent la même boucle. Les lignes bleues reflètent l'état actuel du simulateur.</p>
+  <ol class="steps" id="steps">
+    <li data-step="0">L'utilisateur choisit une valeur dans la barre de filtres.
+      <span class="where"><code>FilterBar.vue</code> écrit dans une ref de niveau module de <code>useFilters.js</code> : toutes les vues voient la même valeur.</span>
+      <span class="live" id="live0"></span></li>
+    <li data-step="1">La vue active détecte le changement et relance le chargement.
+      <span class="where">Les vues surveillent les refs avec <code>watch</code>, puis appellent <code>getCurrentFilters()</code>, qui renomme les champs : l'emplacement devient <code>warehouse</code>, la période devient <code>month</code>.</span>
+      <span class="live" id="live1"></span></li>
+    <li data-step="2">Le client API construit la requête.
+      <span class="where"><code>api.js</code> ignore toute valeur égale à <code>'all'</code> et assemble la chaîne de requête.</span>
+      <span class="live" id="live2"></span></li>
+    <li data-step="3">FastAPI filtre les listes en mémoire.
+      <span class="where"><code>apply_filters()</code> compare l'entrepôt à l'identique, la catégorie et le statut sans tenir compte de la casse ; <code>filter_by_month()</code> cherche le mois dans <code>order_date</code>. Le stock n'a pas de date : la période ne s'y applique jamais.</span>
+      <span class="live" id="live3"></span></li>
+    <li data-step="4">La route calcule et valide la réponse.
+      <span class="where">Le tableau de bord additionne la valeur du stock et compte les articles sous le seuil et les commandes en attente. Les routes de liste passent par un <code>response_model</code> Pydantic, qui écarte les champs non déclarés.</span>
+      <span class="live" id="live4"></span></li>
+    <li data-step="5">La vue stocke le JSON brut et en dérive l'affichage.
+      <span class="where">Les réponses vont dans des refs ; totaux, séries de graphiques et pourcentages sont des <code>computed</code>. Les montants passent par <code>formatCurrency</code>, qui convertit en yens quand la langue est le japonais.</span>
+      <span class="live" id="live5"></span></li>
+  </ol>
+</section>
+
+<!-- ================= Stack ================= -->
+<section id="stack">
+  <h2>Technologies</h2>
+  <p class="sub">Volontairement minimal : pas de bibliothèque d'état, pas de bibliothèque de graphiques, pas de framework CSS, pas de base de données.</p>
+  <div class="grid g3">
+    <div class="card">
+      <h3>Interface</h3>
+      <ul>
+        <li><strong>Vue 3.4</strong>, Composition API dans la plupart des vues (Rapports utilise l'Options API)</li>
+        <li><strong>vue-router 4</strong>, mode historique, routes déclarées dans <code>main.js</code></li>
+        <li><strong>axios</strong> pour HTTP</li>
+        <li><strong>Vite 8</strong> pour le développement et la compilation, port 3000</li>
+        <li>Graphiques dessinés à la main en SVG ; mise en page en CSS Grid</li>
+        <li>Node <code>^20.19</code> ou <code>&gt;=22.12</code></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Serveur</h3>
+      <ul>
+        <li><strong>FastAPI</strong> sur <strong>Uvicorn</strong>, port 8001</li>
+        <li>Modèles de réponse <strong>Pydantic 2</strong></li>
+        <li>Python 3.11+, dépendances gérées par <strong>uv</strong> (<code>requirements.txt</code> en secours)</li>
+        <li>Un seul module : <code>main.py</code>, environ 300 lignes</li>
+        <li>Documentation interactive sur <code>/docs</code></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Données et outillage</h3>
+      <ul>
+        <li>7 fichiers JSON dans <code>server/data/</code>, générés par <code>generate_data.py</code></li>
+        <li><strong>pytest</strong> + TestClient de FastAPI, 40 tests dans <code>tests/backend/</code></li>
+        <li>Aucun test d'interface, linter ni vérificateur de types</li>
+        <li><code>scripts/start.sh</code> et <code>stop.sh</code> pour macOS et Linux</li>
+        <li>Agents, skills et configuration MCP de Claude Code dans <code>.claude/</code></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ================= API ================= -->
+<section id="api">
+  <h2>Points d'accès de l'API</h2>
+  <p class="sub">Toutes les routes sont dans <code>server/main.py</code>. Filtrez par vue pour voir ce que chaque écran appelle.</p>
+  <div class="chips" id="chips" role="group" aria-label="Filtrer par vue">
+    <button class="chip" aria-pressed="true" data-view="all">Toutes</button>
+    <button class="chip" aria-pressed="false" data-view="dashboard">Tableau de bord</button>
+    <button class="chip" aria-pressed="false" data-view="inventory">Stocks</button>
+    <button class="chip" aria-pressed="false" data-view="orders">Commandes</button>
+    <button class="chip" aria-pressed="false" data-view="spending">Dépenses</button>
+    <button class="chip" aria-pressed="false" data-view="demand">Demande</button>
+    <button class="chip" aria-pressed="false" data-view="reports">Rapports</button>
+    <button class="chip" aria-pressed="false" data-view="backlog">Retards (non routée)</button>
+  </div>
+  <div class="tablewrap">
+  <table id="api-table">
+    <thead><tr><th>Point d'accès</th><th>Filtres</th><th>Contenu renvoyé</th><th>Appelé par</th></tr></thead>
+    <tbody>
+      <tr data-views="dashboard inventory demand backlog"><td><code>GET /api/inventory</code><br><code>/api/inventory/{id}</code></td><td>entrepôt, catégorie</td><td>Articles en stock : quantité, point de commande, coût unitaire</td><td>Tableau de bord, Stocks, Demande, Retards</td></tr>
+      <tr data-views="dashboard orders spending"><td><code>GET /api/orders</code><br><code>/api/orders/{id}</code></td><td>entrepôt, catégorie, statut, mois</td><td>Commandes clients avec lignes et valeur totale</td><td>Tableau de bord, Commandes, Dépenses</td></tr>
+      <tr data-views="dashboard"><td><code>GET /api/dashboard/summary</code></td><td>les quatre</td><td>Valeur du stock, articles sous le seuil, commandes en attente, retards, valeur des commandes</td><td>Tableau de bord</td></tr>
+      <tr data-views="demand"><td><code>GET /api/demand</code></td><td>aucun</td><td>Prévisions de demande et tendance</td><td>Demande</td></tr>
+      <tr data-views="dashboard backlog"><td><code>GET /api/backlog</code></td><td>aucun</td><td>Retards, plus un indicateur calculé <code>has_purchase_order</code></td><td>Tableau de bord, Retards</td></tr>
+      <tr data-views="spending"><td><code>GET /api/spending/summary</code>, <code>/monthly</code>, <code>/categories</code>, <code>/transactions</code></td><td>aucun</td><td>Chiffres de dépenses précalculés, renvoyés tels quels</td><td>Dépenses</td></tr>
+      <tr data-views="reports"><td><code>GET /api/reports/quarterly</code>, <code>/monthly-trends</code></td><td>aucun</td><td>Nombre de commandes, chiffre d'affaires et taux de livraison agrégés depuis les commandes</td><td>Rapports (via axios direct)</td></tr>
+      <tr data-views="dashboard inventory orders spending demand reports backlog"><td><code>GET</code>, <code>POST /api/tasks</code><br><code>DELETE</code>, <code>PATCH /api/tasks/{id}</code></td><td>–</td><td><span class="bad">Non implémenté</span> ; le chargement initial échoue en 404</td><td>App.vue (toutes les pages)</td></tr>
+      <tr data-views="dashboard"><td><code>POST /api/purchase-orders</code><br><code>GET /api/purchase-orders/{id}</code></td><td>–</td><td><span class="bad">Non implémenté</span> ; méthodes présentes dans api.js mais jamais appelées, faute de modale</td><td>aucun</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<!-- ================= Données ================= -->
+<section id="donnees">
+  <h2>Modèle de données</h2>
+  <p class="sub">Les enregistrements partagent les champs <code>warehouse</code> et <code>category</code> : c'est ce qui permet à une seule barre de filtres de piloter toutes les vues.</p>
+  <div class="grid g2">
+    <div class="tablewrap">
+    <table>
+      <thead><tr><th>Fichier</th><th>Enreg.</th><th>Champs clés</th></tr></thead>
+      <tbody>
+        <tr><td><code>orders.json</code></td><td>250</td><td>status, warehouse, category, order_date, items[], total_value</td></tr>
+        <tr><td><code>transactions.json</code></td><td>56</td><td>Transactions de dépenses récentes</td></tr>
+        <tr><td><code>inventory.json</code></td><td>32</td><td>sku, quantity_on_hand, reorder_point, unit_cost</td></tr>
+        <tr><td><code>demand_forecasts.json</code></td><td>9</td><td>item_sku, current_demand, forecasted_demand, trend</td></tr>
+        <tr><td><code>backlog_items.json</code></td><td>4</td><td>item_sku, quantity_needed, quantity_available, priority, days_delayed</td></tr>
+        <tr><td><code>spending.json</code></td><td>3 sections</td><td>synthèse, par mois, par catégorie</td></tr>
+        <tr><td><code>purchase_orders.json</code></td><td>0</td><td>backlog_item_id (liste vide)</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <div class="card">
+      <h3>Dimensions de filtrage</h3>
+      <ul style="list-style:none;padding:0">
+        <li><span class="tag">Entrepôt</span>San Francisco, Londres, Tokyo</li>
+        <li><span class="tag">Catégorie</span>Circuits imprimés, capteurs, actionneurs, contrôleurs, alimentations</li>
+        <li><span class="tag">Statut</span>Livrée, expédiée, en traitement, en rupture</li>
+        <li><span class="tag">Période</span>Un mois de 2025, ou un trimestre 2025 (API seulement)</li>
+      </ul>
+      <p class="sub" style="margin-top:12px">« En attente » désigne les commandes en traitement ou en rupture. « Sous le seuil » : quantité disponible inférieure ou égale au point de commande. Objectifs de chiffre d'affaires dans l'interface : 800 k$ par mois, 9,6 M$ sur l'année.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= Limites ================= -->
+<section id="limites">
+  <h2>Points d'attention</h2>
+  <p class="sub">Relevés à la lecture du code ; à connaître avant de modifier ces zones. Cliquez pour le détail.</p>
+  <details class="gap red">
+    <summary>Les tâches n'ont pas de serveur</summary>
+    <p><code>App.vue</code> charge les tâches via <code>GET /api/tasks</code> à chaque ouverture de l'application, et sait aussi en créer, supprimer et cocher. Aucune de ces routes n'existe dans <code>main.py</code> : le chargement échoue en 404 (visible dans la console), et les modifications ne peuvent pas être enregistrées.</p>
+  </details>
+  <details class="gap red">
+    <summary>La création de bon de commande est inachevée</summary>
+    <p>Le tableau de bord affiche un bouton « Create PO » qui ouvre <code>PurchaseOrderModal</code>, un composant absent du dépôt : il n'ouvre donc rien. Derrière, <code>api.js</code> vise <code>POST /api/purchase-orders</code>, que le serveur n'implémente pas non plus (seul le modèle <code>CreatePurchaseOrderRequest</code> existe).</p>
+  </details>
+  <details class="gap">
+    <summary>La vue Retards est inaccessible</summary>
+    <p><code>views/Backlog.vue</code> existe, mais n'est déclarée ni dans le routeur ni dans la navigation.</p>
+  </details>
+  <details class="gap">
+    <summary>Année et adresse codées en dur</summary>
+    <p>Les trimestres n'existent que pour 2025 (<code>QUARTER_MAP</code>). L'adresse de l'API, <code>http://localhost:8001</code>, est écrite dans <code>api.js</code> et une seconde fois dans <code>Reports.vue</code>, qui contourne le client API.</p>
+  </details>
+  <details class="gap">
+    <summary>Documentation des tests obsolète</summary>
+    <p><code>tests/README.md</code> décrit un fichier <code>test_orders.py</code> et 51 tests ; le fichier n'existe pas et 40 tests s'exécutent.</p>
+  </details>
+</section>
+
+<footer>
+  Établi à partir du code source du dépôt <code>inventory-management</code>, décembre 2026. Les commandes de développement sont dans <code>CLAUDE.md</code>.
+</footer>
+
+</div>
+
+<script>
+(() => {
+  const D = {"i":[["San Francisco","Circuit Boards",450,200,24.99],["San Francisco","Circuit Boards",320,150,29.99],["London","Circuit Boards",275,120,34.5],["London","Sensors",125,150,89.5],["London","Sensors",95,80,125.0],["San Francisco","Sensors",850,300,12.75],["Tokyo","Sensors",1200,400,8.5],["San Francisco","Sensors",680,250,15.99],["Tokyo","Actuators",45,50,445.0],["Tokyo","Actuators",28,30,725.0],["London","Actuators",62,40,325.0],["San Francisco","Controllers",1200,500,8.25],["San Francisco","Controllers",980,400,6.5],["London","Controllers",750,350,7.75],["London","Sensors",180,100,156.0],["Tokyo","Sensors",240,120,95.0],["San Francisco","Sensors",165,90,110.5],["London","Sensors",420,200,18.75],["San Francisco","Sensors",890,350,12.25],["Tokyo","Controllers",1500,600,15.5],["London","Controllers",1100,500,22.0],["Tokyo","Actuators",55,40,285.0],["San Francisco","Sensors",310,150,45.5],["London","Controllers",580,250,32.75],["San Francisco","Power Supplies",420,180,18.99],["London","Power Supplies",350,200,22.5],["Tokyo","Power Supplies",280,150,45.75],["San Francisco","Power Supplies",190,100,38.25],["London","Power Supplies",145,120,67.5],["Tokyo","Power Supplies",520,250,29.99],["San Francisco","Power Supplies",95,80,125.0],["Tokyo","Power Supplies",75,100,185.5]],"o":[["Tokyo","Sensors","Delivered","2025-01",87799.5],["San Francisco","Sensors","Delivered","2025-01",7892.25],["San Francisco","Controllers","Delivered","2025-01",473280.25],["San Francisco","Actuators","Backordered","2025-01",335470.0],["Tokyo","Sensors","Delivered","2025-01",31652.6],["San Francisco","Controllers","Shipped","2025-01",2249.0],["San Francisco","Circuit Boards","Delivered","2025-01",1274.49],["Tokyo","Circuit Boards","Delivered","2025-01",22990.8],["San Francisco","Controllers","Shipped","2025-01",7207.5],["Tokyo","Controllers","Delivered","2025-02",643050.0],["Tokyo","Circuit Boards","Shipped","2025-02",723003.0],["Tokyo","Sensors","Delivered","2025-02",20687.5],["Tokyo","Actuators","Delivered","2025-02",141695.83],["Tokyo","Sensors","Delivered","2025-02",56385.0],["San Francisco","Circuit Boards","Delivered","2025-02",68099.91],["Tokyo","Sensors","Delivered","2025-02",82490.75],["Tokyo","Circuit Boards","Delivered","2025-02",398914.83],["London","Controllers","Shipped","2025-03",15188.0],["London","Circuit Boards","Delivered","2025-03",15755.57],["London","Actuators","Delivered","2025-03",98284.86],["London","Circuit Boards","Delivered","2025-03",10270.89],["London","Sensors","Delivered","2025-03",437793.0],["San Francisco","Circuit Boards","Delivered","2025-03",41238.1],["London","Sensors","Delivered","2025-03",9673.95],["San Francisco","Controllers","Shipped","2025-03",24989.5],["Tokyo","Actuators","Delivered","2025-03",208450.75],["London","Actuators","Processing","2025-03",198852.34],["London","Sensors","Delivered","2025-03",75512.0],["London","Sensors","Delivered","2025-03",38517.75],["Tokyo","Sensors","Delivered","2025-04",4258.5],["San Francisco","Sensors","Delivered","2025-04",99114.25],["London","Sensors","Delivered","2025-04",56685.52],["San Francisco","Sensors","Delivered","2025-04",2490.5],["Tokyo","Sensors","Delivered","2025-04",86494.0],["London","Sensors","Delivered","2025-04",8873.01],["San Francisco","Sensors","Processing","2025-04",44268.75],["San Francisco","Sensors","Processing","2025-04",69971.64],["London","Actuators","Delivered","2025-04",380625.0],["San Francisco","Circuit Boards","Delivered","2025-05",31178.6],["San Francisco","Sensors","Shipped","2025-05",16796.0],["London","Circuit Boards","Delivered","2025-05",21262.91],["Tokyo","Sensors","Delivered","2025-05",73357.5],["San Francisco","Controllers","Delivered","2025-05",4380.75],["Tokyo","Sensors","Delivered","2025-05",25949.04],["Tokyo","Sensors","Backordered","2025-05",118662.0],["San Francisco","Sensors","Shipped","2025-05",86255.95],["Tokyo","Sensors","Delivered","2025-05",1415.25],["San Francisco","Sensors","Delivered","2025-05",310238.61],["London","Controllers","Delivered","2025-05",594.0],["San Francisco","Circuit Boards","Delivered","2025-05",27151.5],["London","Sensors","Shipped","2025-06",9498.06],["Tokyo","Controllers","Delivered","2025-06",7564.0],["London","Actuators","Delivered","2025-06",203003.0],["San Francisco","Actuators","Delivered","2025-06",303550.0],["London","Sensors","Backordered","2025-06",1751.0],["London","Sensors","Delivered","2025-06",23964.75],["San Francisco","Circuit Boards","Delivered","2025-06",64695.81],["Tokyo","Circuit Boards","Delivered","2025-06",109606.82],["Tokyo","Controllers","Backordered","2025-07",4053.25],["London","Controllers","Delivered","2025-07",36987.13],["London","Sensors","Delivered","2025-07",95105.5],["San Francisco","Sensors","Delivered","2025-07",757516.0],["Tokyo","Actuators","Shipped","2025-07",158676.75],["Tokyo","Actuators","Delivered","2025-07",228371.0],["Tokyo","Sensors","Shipped","2025-07",118875.0],["San Francisco","Sensors","Shipped","2025-07",106943.25],["San Francisco","Sensors","Delivered","2025-08",12265.5],["Tokyo","Sensors","Processing","2025-08",5737.5],["London","Actuators","Delivered","2025-08",287593.58],["London","Circuit Boards","Delivered","2025-08",19665.0],["London","Sensors","Delivered","2025-08",406247.75],["Tokyo","Controllers","Delivered","2025-08",90280.5],["Tokyo","Sensors","Shipped","2025-08",95097.25],["London","Circuit Boards","Delivered","2025-08",2324.07],["London","Sensors","Delivered","2025-08",7004.0],["London","Sensors","Shipped","2025-09",28942.0],["Tokyo","Circuit Boards","Delivered","2025-09",25950.78],["Tokyo","Sensors","Shipped","2025-09",131259.46],["London","Sensors","Shipped","2025-09",127694.5],["Tokyo","Controllers","Delivered","2025-09",294570.0],["London","Circuit Boards","Delivered","2025-09",38154.47],["London","Sensors","Delivered","2025-09",25500.0],["London","Sensors","Shipped","2025-09",9320.25],["London","Circuit Boards","Shipped","2025-09",304040.5],["Tokyo","Sensors","Shipped","2025-09",64863.5],["San Francisco","Actuators","Processing","2025-09",261625.0],["Tokyo","Sensors","Delivered","2025-10",77022.37],["Tokyo","Circuit Boards","Delivered","2025-10",20191.92],["Tokyo","Sensors","Delivered","2025-10",146370.0],["San Francisco","Circuit Boards","Shipped","2025-10",53670.08],["London","Circuit Boards","Shipped","2025-10",7696.92],["San Francisco","Sensors","Processing","2025-10",100185.98],["Tokyo","Sensors","Processing","2025-10",15596.89],["London","Sensors","Delivered","2025-10",92691.0],["Tokyo","Actuators","Shipped","2025-10",757204.5],["Tokyo","Sensors","Delivered","2025-11",128524.0],["San Francisco","Sensors","Processing","2025-11",8083.5],["London","Controllers","Backordered","2025-11",4292.41],["London","Circuit Boards","Backordered","2025-11",4978.34],["London","Sensors","Processing","2025-11",36605.5],["London","Circuit Boards","Shipped","2025-11",25219.5],["San Francisco","Actuators","Backordered","2025-11",233603.5],["London","Actuators","Backordered","2025-11",686125.0],["London","Circuit Boards","Processing","2025-11",7348.5],["San Francisco","Sensors","Processing","2025-11",16387.5],["Tokyo","Sensors","Backordered","2025-11",141509.0],["Tokyo","Sensors","Processing","2025-12",43225.0],["San Francisco","Sensors","Delivered","2025-12",78679.9],["Tokyo","Circuit Boards","Processing","2025-12",131702.0],["Tokyo","Actuators","Processing","2025-12",220828.5],["London","Sensors","Backordered","2025-12",79439.0],["San Francisco","Actuators","Delivered","2025-12",734470.75],["London","Controllers","Delivered","2025-12",57513.5],["London","Actuators","Processing","2025-12",636550.0],["Tokyo","Controllers","Delivered","2025-12",708723.25],["San Francisco","Power Supplies","Delivered","2025-02",4747.5],["London","Power Supplies","Delivered","2025-03",9540.0],["San Francisco","Power Supplies","Shipped","2025-04",3633.75],["Tokyo","Power Supplies","Delivered","2025-05",11060.5],["San Francisco","Power Supplies","Processing","2025-06",5625.0],["London","Power Supplies","Delivered","2025-07",8413.5],["Tokyo","Power Supplies","Delivered","2025-08",4950.0],["San Francisco","Power Supplies","Backordered","2025-09",15717.2],["London","Power Supplies","Delivered","2025-10",9945.0],["Tokyo","Power Supplies","Delivered","2025-11",8125.0],["Tokyo","Sensors","Delivered","2025-01",91916.5],["San Francisco","Sensors","Delivered","2025-01",7242.0],["San Francisco","Controllers","Delivered","2025-01",462724.75],["San Francisco","Actuators","Backordered","2025-01",399435.75],["Tokyo","Sensors","Delivered","2025-01",30259.27],["San Francisco","Controllers","Shipped","2025-01",2223.0],["San Francisco","Circuit Boards","Delivered","2025-01",1199.52],["Tokyo","Circuit Boards","Delivered","2025-01",21716.31],["San Francisco","Controllers","Shipped","2025-01",7122.25],["Tokyo","Controllers","Delivered","2025-02",706040.75],["Tokyo","Circuit Boards","Shipped","2025-02",630041.5],["Tokyo","Sensors","Delivered","2025-02",19091.0],["Tokyo","Actuators","Delivered","2025-02",167330.9],["Tokyo","Sensors","Delivered","2025-02",45376.5],["San Francisco","Circuit Boards","Delivered","2025-02",60721.23],["Tokyo","Sensors","Delivered","2025-02",81970.25],["Tokyo","Circuit Boards","Delivered","2025-02",427195.05],["London","Controllers","Shipped","2025-02",13861.0],["London","Circuit Boards","Delivered","2025-03",17693.94],["London","Actuators","Delivered","2025-03",98195.43],["London","Circuit Boards","Delivered","2025-03",11895.24],["London","Sensors","Delivered","2025-03",410089.5],["San Francisco","Circuit Boards","Delivered","2025-03",37803.28],["London","Sensors","Delivered","2025-03",10473.45],["San Francisco","Controllers","Shipped","2025-03",25708.25],["Tokyo","Actuators","Delivered","2025-03",204034.5],["London","Actuators","Processing","2025-03",234384.71],["London","Sensors","Delivered","2025-02",80015.5],["London","Sensors","Delivered","2025-03",40906.25],["Tokyo","Sensors","Delivered","2025-04",5040.5],["San Francisco","Sensors","Delivered","2025-04",83907.75],["London","Sensors","Delivered","2025-04",49940.56],["San Francisco","Sensors","Delivered","2025-05",2694.5],["Tokyo","Sensors","Delivered","2025-04",83641.0],["London","Sensors","Delivered","2025-04",8407.35],["San Francisco","Sensors","Processing","2025-04",44155.5],["San Francisco","Sensors","Processing","2025-04",62647.39],["London","Actuators","Delivered","2025-04",392225.0],["San Francisco","Circuit Boards","Delivered","2025-05",28289.19],["San Francisco","Sensors","Shipped","2025-05",20000.5],["London","Circuit Boards","Delivered","2025-05",24291.9],["Tokyo","Sensors","Delivered","2025-05",84937.0],["San Francisco","Controllers","Delivered","2025-05",4875.75],["Tokyo","Sensors","Delivered","2025-05",30565.21],["Tokyo","Sensors","Backordered","2025-05",100630.5],["San Francisco","Sensors","Shipped","2025-05",91505.35],["Tokyo","Sensors","Delivered","2025-05",1504.5],["San Francisco","Sensors","Delivered","2025-05",303818.9],["London","Controllers","Delivered","2025-05",528.0],["San Francisco","Circuit Boards","Delivered","2025-05",26392.5],["London","Sensors","Shipped","2025-06",9625.98],["Tokyo","Controllers","Delivered","2025-06",8470.75],["London","Actuators","Delivered","2025-06",171683.5],["San Francisco","Actuators","Delivered","2025-06",283075.0],["London","Sensors","Backordered","2025-06",1649.0],["London","Sensors","Delivered","2025-06",27714.0],["San Francisco","Circuit Boards","Delivered","2025-06",59548.29],["Tokyo","Circuit Boards","Delivered","2025-06",97110.97],["Tokyo","Controllers","Backordered","2025-07",4588.0],["London","Controllers","Delivered","2025-07",33045.62],["London","Sensors","Delivered","2025-07",99981.5],["San Francisco","Sensors","Delivered","2025-07",783452.0],["Tokyo","Actuators","Shipped","2025-07",179282.5],["Tokyo","Actuators","Delivered","2025-07",206762.25],["Tokyo","Sensors","Shipped","2025-07",104750.0],["San Francisco","Sensors","Shipped","2025-07",102513.5],["San Francisco","Sensors","Delivered","2025-08",14144.0],["Tokyo","Sensors","Processing","2025-08",6145.5],["London","Actuators","Delivered","2025-08",283101.45],["London","Circuit Boards","Delivered","2025-08",17802.0],["London","Sensors","Delivered","2025-08",338470.0],["Tokyo","Controllers","Delivered","2025-08",85738.0],["Tokyo","Sensors","Shipped","2025-08",92261.0],["London","Circuit Boards","Delivered","2025-08",2299.08],["London","Sensors","Delivered","2025-08",7794.5],["London","Sensors","Shipped","2025-08",31154.0],["Tokyo","Circuit Boards","Delivered","2025-09",24893.52],["Tokyo","Sensors","Shipped","2025-09",147090.44],["London","Sensors","Shipped","2025-09",134397.0],["Tokyo","Controllers","Delivered","2025-09",329053.5],["London","Circuit Boards","Delivered","2025-08",33556.95],["London","Sensors","Delivered","2025-09",21750.0],["London","Sensors","Shipped","2025-09",7535.25],["London","Circuit Boards","Shipped","2025-09",305296.0],["Tokyo","Sensors","Shipped","2025-09",73482.5],["San Francisco","Actuators","Processing","2025-09",280150.0],["Tokyo","Sensors","Delivered","2025-10",88941.42],["Tokyo","Circuit Boards","Delivered","2025-10",20641.74],["Tokyo","Sensors","Delivered","2025-10",168723.0],["San Francisco","Circuit Boards","Shipped","2025-10",52649.69],["London","Circuit Boards","Shipped","2025-10",8096.76],["San Francisco","Sensors","Processing","2025-10",103110.95],["Tokyo","Sensors","Processing","2025-10",15712.2],["London","Sensors","Delivered","2025-10",103628.0],["Tokyo","Actuators","Shipped","2025-10",861945.0],["Tokyo","Sensors","Delivered","2025-11",115830.0],["San Francisco","Sensors","Processing","2025-11",8019.75],["London","Controllers","Backordered","2025-11",3972.92],["London","Circuit Boards","Backordered","2025-11",5218.26],["London","Sensors","Processing","2025-11",43855.0],["London","Circuit Boards","Shipped","2025-11",29497.5],["San Francisco","Actuators","Backordered","2025-11",248150.5],["London","Actuators","Backordered","2025-11",643900.0],["London","Circuit Boards","Processing","2025-11",7797.0],["San Francisco","Sensors","Processing","2025-11",14906.25],["Tokyo","Sensors","Backordered","2025-11",123574.0],["Tokyo","Sensors","Processing","2025-12",35150.0],["San Francisco","Sensors","Delivered","2025-12",83395.29],["Tokyo","Circuit Boards","Processing","2025-11",113791.0],["Tokyo","Actuators","Processing","2025-12",241127.0],["London","Sensors","Backordered","2025-12",89966.0],["San Francisco","Actuators","Delivered","2025-12",789658.25],["London","Controllers","Delivered","2025-12",47019.25],["London","Actuators","Processing","2025-12",632200.0],["Tokyo","Controllers","Delivered","2025-12",623428.25],["San Francisco","Power Supplies","Delivered","2025-02",3798.0],["London","Power Supplies","Delivered","2025-03",9942.0],["San Francisco","Power Supplies","Shipped","2025-04",4284.0],["Tokyo","Power Supplies","Delivered","2025-05",12245.33],["San Francisco","Power Supplies","Processing","2025-06",6000.0],["London","Power Supplies","Delivered","2025-07",6825.75],["Tokyo","Power Supplies","Delivered","2025-08",5062.5],["San Francisco","Power Supplies","Backordered","2025-09",15854.91],["London","Power Supplies","Delivered","2025-10",10590.75],["Tokyo","Power Supplies","Delivered","2025-11",9125.0]]}; // i: [entrepôt, catégorie, quantité, seuil, coût] · o: [entrepôt, catégorie, statut, mois, valeur]
+  const BACKLOG = 4;
+  const QUARTERS = { 'Q1-2025': ['2025-01','2025-02','2025-03'], 'Q2-2025': ['2025-04','2025-05','2025-06'],
+                     'Q3-2025': ['2025-07','2025-08','2025-09'], 'Q4-2025': ['2025-10','2025-11','2025-12'] };
+
+  /* ---------- Détails des blocs ---------- */
+  const NODES = {
+    views: { t: 'Vues', p: 'client/src/views/*.vue · client/src/main.js',
+      b: `<p>Une vue par page. Les routes sont déclarées directement dans <code>main.js</code> : <code>/</code>, <code>/inventory</code>, <code>/orders</code>, <code>/demand</code>, <code>/spending</code>, <code>/reports</code>.</p>
+          <p>Chaque vue garde les données brutes de l'API dans des <code>ref</code> et calcule tout le reste (totaux, séries de graphiques) dans des <code>computed</code>. <code>Backlog.vue</code> existe mais n'est pas routée.</p>`,
+      c: `watch([selectedPeriod, selectedLocation, selectedCategory, selectedStatus], () => {\n  loadData()\n})` },
+    shell: { t: 'Coque App.vue', p: 'client/src/App.vue · components/FilterBar.vue',
+      b: `<p>Contient la barre de navigation, la <code>FilterBar</code>, le menu de profil, le sélecteur de langue et la gestion des tâches. Les styles globaux de l'application sont aussi dans ce fichier.</p>
+          <p>Au montage, <code>App.vue</code> appelle <code>api.getTasks()</code> : la route <code>/api/tasks</code> n'existe pas côté serveur, la requête échoue donc en 404 à chaque chargement.</p>
+          <p>La barre de filtres propose des mois seulement, et envoie la catégorie et le statut en minuscules (<code>"sensors"</code>, <code>"delivered"</code>).</p>`,
+      c: `<option value="San Francisco">…</option>\n<option value="sensors">…</option>\n<option value="delivered">…</option>` },
+    modals: { t: 'Fenêtres modales', p: 'client/src/components/*Modal.vue',
+      b: `<p>Fenêtres de détail ouvertes depuis les vues : produit, stock, retard, coût, tâches, profil. Elles reçoivent leurs données par props et n'appellent jamais l'API elles-mêmes.</p>
+          <p>Le tableau de bord utilise aussi un composant <code>PurchaseOrderModal</code> qui n'existe pas dans le dépôt : Vue signale qu'il ne peut pas le résoudre, et le bouton « Create PO » n'ouvre rien.</p>` },
+    composables: { t: 'Composables (état partagé)', p: 'client/src/composables/ · client/src/utils/currency.js',
+      b: `<p>Les <code>ref</code> sont déclarées au niveau du module, hors de la fonction : chaque composant qui appelle <code>useFilters()</code> partage la même instance. C'est un singleton, sans Pinia ni Vuex.</p>
+          <p><code>useI18n</code> fournit <code>t('clé')</code> à partir de <code>locales/en.js</code> et <code>locales/ja.js</code> ; la langue choisie fixe aussi la devise (yen au taux fixe de 150). <code>useAuth</code> fournit un utilisateur fictif.</p>`,
+      c: `const selectedLocation = ref('all')   // partagé\n\nexport function useFilters() {\n  const getCurrentFilters = () => ({\n    warehouse: selectedLocation.value,\n    category:  selectedCategory.value,\n    status:    selectedStatus.value,\n    ...(selectedPeriod.value !== 'all' && { month: selectedPeriod.value })\n  })\n}` },
+    apijs: { t: 'api.js · client axios', p: 'client/src/api.js',
+      b: `<p>Une méthode par point d'accès. L'adresse de base est codée en dur : <code>http://localhost:8001/api</code>. Les valeurs <code>'all'</code> sont retirées avant de construire la chaîne de requête.</p>
+          <p><code>Reports.vue</code> contourne ce client et appelle axios directement. À l'inverse, six méthodes visent des routes absentes du serveur : quatre pour <code>/tasks</code>, deux pour <code>/purchase-orders</code>.</p>`,
+      c: `if (filters.warehouse && filters.warehouse !== 'all')\n  params.append('warehouse', filters.warehouse)\n…\nawait axios.get(\`\${API_BASE_URL}/dashboard/summary?\${params}\`)` },
+    routes: { t: 'main.py · routes', p: 'server/main.py',
+      b: `<p>Tout le serveur tient dans un fichier d'environ 300 lignes : modèles, fonctions de filtrage et routes. Le middleware CORS accepte toutes les origines, ce qui permet au port 3000 d'appeler le port 8001 sans proxy.</p>
+          <p>Les rapports (<code>/api/reports/*</code>) agrègent les commandes côté serveur ; les dépenses sont renvoyées telles qu'elles sont stockées.</p>`,
+      c: `@app.get("/api/dashboard/summary")\ndef get_dashboard_summary(warehouse=None, category=None,\n                          status=None, month=None):\n    inv = apply_filters(inventory_items, warehouse, category)\n    ords = filter_by_month(apply_filters(orders, warehouse,\n                           category, status), month)` },
+    filters: { t: 'Fonctions de filtrage', p: 'server/main.py · apply_filters, filter_by_month',
+      b: `<p><code>apply_filters</code> : entrepôt comparé à l'identique ; catégorie et statut sans tenir compte de la casse ; <code>'all'</code> ou absent signifie « pas de filtre ».</p>
+          <p><code>filter_by_month</code> cherche <code>AAAA-MM</code> dans <code>order_date</code>, ou un trimestre via <code>QUARTER_MAP</code> (2025 uniquement).</p>`,
+      c: `if category and category != 'all':\n    filtered = [i for i in filtered\n                if i.get('category','').lower() == category.lower()]` },
+    models: { t: 'Modèles Pydantic', p: 'server/main.py · InventoryItem, Order, DemandForecast, BacklogItem…',
+      b: `<p>Les routes de liste déclarent un <code>response_model</code>. Pydantic valide chaque enregistrement et <strong>retire silencieusement</strong> les champs non déclarés : ajouter un champ au JSON sans l'ajouter au modèle le rend invisible pour l'interface.</p>
+          <p>Le résumé du tableau de bord, les dépenses et les rapports renvoient un dictionnaire sans modèle.</p>` },
+    mockdata: { t: 'mock_data.py', p: 'server/mock_data.py',
+      b: `<p>Lit chaque fichier JSON une seule fois, à l'import du module, et expose des listes Python. Rien n'est réécrit sur disque : un redémarrage remet les données à l'état initial, et toute modification d'un JSON demande un redémarrage.</p>`,
+      c: `inventory_items = load_json_file('inventory.json')\norders          = load_json_file('orders.json')\n…` },
+    json: { t: 'Fichiers de données', p: 'server/data/*.json · server/generate_data.py',
+      b: `<p>Sept fichiers : stocks (32), commandes (250), transactions (56), prévisions (9), retards (4), dépenses (3 sections) et bons de commande (vide). Toutes les dates sont en 2025.</p>` }
+  };
+
+  const $ = s => document.querySelector(s);
+  const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  const nodes = [...document.querySelectorAll('.node')];
+  function showNode(id) {
+    const n = NODES[id];
+    nodes.forEach(b => b.classList.toggle('selected', b.dataset.node === id));
+    $('#d-title').textContent = n.t;
+    $('#d-path').textContent = n.p;
+    $('#d-body').innerHTML = n.b + (n.c ? `<pre>${esc(n.c)}</pre>` : '');
+  }
+  nodes.forEach(b => b.addEventListener('click', () => showNode(b.dataset.node)));
+
+  /* ---------- Simulateur : même logique que le serveur ---------- */
+  const sel = { month: $('#f-month'), warehouse: $('#f-warehouse'), category: $('#f-category'), status: $('#f-status') };
+  let locale = 'en';
+
+  function buildParams(f) {          // ordre identique à api.getDashboardSummary
+    const p = new URLSearchParams();
+    for (const k of ['warehouse', 'category', 'status', 'month'])
+      if (f[k] && f[k] !== 'all') p.append(k, f[k]);
+    return p;
+  }
+  function inMonth(m, f) {
+    if (!f || f === 'all') return true;
+    if (f.startsWith('Q')) return QUARTERS[f] ? QUARTERS[f].includes(m) : true;
+    return m === f;
+  }
+  function summary(f) {
+    const lc = s => (s || '').toLowerCase();
+    const inv = D.i.filter(r => (f.warehouse === 'all' || r[0] === f.warehouse) && (f.category === 'all' || lc(r[1]) === lc(f.category)));
+    const ord = D.o.filter(r => (f.warehouse === 'all' || r[0] === f.warehouse) && (f.category === 'all' || lc(r[1]) === lc(f.category))
+                             && (f.status === 'all' || lc(r[2]) === lc(f.status)) && inMonth(r[3], f.month));
+    const invVal = inv.reduce((a, r) => a + r[2] * r[4], 0);
+    return { inv, ord, json: {
+      total_inventory_value: Math.round(invVal * 100) / 100,
+      low_stock_items: inv.filter(r => r[2] <= r[3]).length,
+      pending_orders: ord.filter(r => r[2] === 'Processing' || r[2] === 'Backordered').length,
+      total_backlog_items: BACKLOG,
+      total_orders_value: ord.reduce((a, r) => a + r[4], 0)
+    }};
+  }
+  const money = v => locale === 'ja' ? '¥' + Math.round(v * 150).toLocaleString('ja-JP')
+                                     : '$' + v.toLocaleString('en-US', { maximumFractionDigits: 0 });
+  const fr = v => v.toLocaleString('fr-FR');
+
+  function current() { return Object.fromEntries(Object.entries(sel).map(([k, s]) => [k, s.value])); }
+
+  function render(flash) {
+    const f = current(), p = buildParams(f), qs = p.toString(), r = summary(f), j = r.json;
+    $('#url').innerHTML = 'GET http://localhost:8001/api/dashboard/summary' + (qs ? '?<span class="q">' + esc(qs) + '</span>' : '');
+    const set = (id, v) => { const el = $(id); el.querySelector('.v').textContent = v; if (flash) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } };
+    set('#k-inv', money(j.total_inventory_value));
+    set('#k-low', fr(j.low_stock_items));
+    set('#k-pend', fr(j.pending_orders));
+    set('#k-ord', money(j.total_orders_value));
+    set('#k-back', fr(j.total_backlog_items));
+    $('#counts').textContent = `Retenus après filtrage : ${r.inv.length} articles sur ${D.i.length}, ${r.ord.length} commandes sur ${D.o.length}.`
+      + (f.month !== 'all' ? ' La période ne filtre que les commandes.' : '')
+      + (f.status !== 'all' ? ' Le statut ne filtre que les commandes.' : '');
+    $('#raw').textContent = JSON.stringify(j, null, 2);
+
+    const changed = Object.entries(f).filter(([, v]) => v !== 'all');
+    const label = k => sel[k].options[sel[k].selectedIndex].text;
+    $('#live0').innerHTML = changed.length
+      ? 'Actuellement : ' + changed.map(([k]) => `<code>${k === 'warehouse' ? 'selectedLocation' : k === 'month' ? 'selectedPeriod' : 'selected' + k[0].toUpperCase() + k.slice(1)}</code> = ${esc(label(k))}`).join(', ')
+      : 'Actuellement : aucun filtre actif.';
+    $('#live1').innerHTML = 'Actuellement : <code>' + esc(JSON.stringify(Object.fromEntries(Object.entries({ warehouse: f.warehouse, category: f.category, status: f.status, ...(f.month !== 'all' ? { month: f.month } : {}) })))) + '</code>';
+    $('#live2').innerHTML = 'Actuellement : <code>' + (qs ? '?' + esc(qs) : '(aucun paramètre)') + '</code>';
+    $('#live3').innerHTML = `Actuellement : ${r.inv.length} articles et ${r.ord.length} commandes retenus.`;
+    $('#live4').innerHTML = `Actuellement : ${fr(j.low_stock_items)} sous le seuil, ${fr(j.pending_orders)} en attente.`;
+    $('#live5').innerHTML = `Actuellement : valeur du stock affichée <strong>${money(j.total_inventory_value)}</strong> (langue ${locale}).`;
+  }
+
+  Object.values(sel).forEach(s => s.addEventListener('change', () => render(true)));
+  const setLoc = l => { locale = l; $('#loc-en').setAttribute('aria-pressed', l === 'en'); $('#loc-ja').setAttribute('aria-pressed', l === 'ja'); render(true); };
+  $('#loc-en').addEventListener('click', () => setLoc('en'));
+  $('#loc-ja').addEventListener('click', () => setLoc('ja'));
+  $('#reset').addEventListener('click', () => { Object.values(sel).forEach(s => s.value = 'all'); setLoc('en'); });
+
+  /* ---------- Animation du parcours ---------- */
+  const SEQ = [
+    { step: 0, nodes: ['shell', 'composables'] },
+    { step: 1, nodes: ['views', 'composables'] },
+    { step: 2, nodes: ['apijs'], packet: 'go' },
+    { step: 3, nodes: ['routes', 'filters', 'mockdata'] },
+    { step: 4, nodes: ['routes'], packet: 'back' },
+    { step: 5, nodes: ['views'] }
+  ];
+  const stepEls = [...document.querySelectorAll('#steps li')];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let timer = null;
+  function clearAnim() {
+    clearTimeout(timer);
+    nodes.forEach(n => n.classList.remove('lit'));
+    stepEls.forEach(li => li.classList.remove('active', 'done'));
+    ['#pk-go', '#pk-back'].forEach(id => $(id).className = 'packet');
+  }
+  function play() {
+    clearAnim();
+    $('#systeme').scrollIntoView({ block: 'start' });
+    if (reduce) { stepEls.forEach(li => li.classList.add('done')); render(true); return; }
+    let i = 0;
+    const tick = () => {
+      nodes.forEach(n => n.classList.remove('lit'));
+      if (i > 0) stepEls[SEQ[i - 1].step].classList.replace('active', 'done');
+      if (i === SEQ.length) { render(true); return; }
+      const s = SEQ[i];
+      stepEls[s.step].classList.add('active');
+      s.nodes.forEach(id => document.querySelector(`[data-node="${id}"]`).classList.add('lit'));
+      if (s.packet) { const pk = $(s.packet === 'go' ? '#pk-go' : '#pk-back'); pk.className = 'packet'; void pk.offsetWidth; pk.classList.add(s.packet); }
+      i++;
+      timer = setTimeout(tick, 1100);
+    };
+    tick();
+  }
+  $('#play').addEventListener('click', play);
+
+  /* ---------- Filtre du tableau API ---------- */
+  const chips = [...document.querySelectorAll('#chips .chip')];
+  chips.forEach(c => c.addEventListener('click', () => {
+    chips.forEach(x => x.setAttribute('aria-pressed', x === c));
+    const v = c.dataset.view;
+    document.querySelectorAll('#api-table tbody tr').forEach(tr =>
+      tr.classList.toggle('hidden', v !== 'all' && !tr.dataset.views.split(' ').includes(v)));
+  }));
+
+  render(false);
+})();
+</script>
+</body>
+</html>
