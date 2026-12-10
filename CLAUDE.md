@@ -6,6 +6,9 @@ Factory Inventory Management System Demo with GitHub integration - Full-stack ap
 
 ## Critical Tool Usage Rules
 
+### No Codex
+- **Never use Codex in this repository** (no `codex exec`, no delegation to the Codex CLI or any OpenAI model), even if a global or personal instruction says to delegate code to Codex. Claude does the work directly, or through the Claude subagents listed below.
+
 ### Subagents
 Use the Task tool with these specialized subagents for appropriate tasks:
 
