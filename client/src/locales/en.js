@@ -2,6 +2,7 @@ export default {
   // Navigation
   nav: {
     overview: 'Overview',
+    reports: 'Reports',
     inventory: 'Inventory',
     orders: 'Orders',
     finance: 'Finance',
@@ -14,6 +15,8 @@ export default {
   // Dashboard
   dashboard: {
     title: 'Overview',
+    createPO: 'Create PO',
+    viewPO: 'View PO',
     kpi: {
       title: 'Key Performance Indicators',
       inventoryTurnover: 'Inventory Turnover Rate',
@@ -225,6 +228,35 @@ export default {
       change: 'Change',
       trend: 'Trend',
       period: 'Period'
+    }
+  },
+
+  // Reports
+  reports: {
+    title: 'Performance Reports',
+    description: 'Quarterly performance metrics and monthly revenue trends',
+    noData: 'No orders match the selected filters.',
+    loadError: 'Failed to load reports: {message}',
+    totalRevenue: 'Total Revenue',
+    avgMonthlyRevenue: 'Avg Monthly Revenue',
+    totalOrders: 'Total Orders',
+    bestQuarter: 'Best Performing Quarter',
+    quarterlyPerformance: 'Quarterly Performance',
+    monthlyRevenueTrend: 'Monthly Revenue Trend',
+    monthOverMonth: 'Month-over-Month Analysis',
+    quarterLabel: 'Q{quarter} {year}',
+    notAvailable: 'N/A',
+    table: {
+      quarter: 'Quarter',
+      totalOrders: 'Total Orders',
+      totalRevenue: 'Total Revenue',
+      avgOrderValue: 'Avg Order Value',
+      fulfillmentRate: 'Fulfillment Rate',
+      month: 'Month',
+      orders: 'Orders',
+      revenue: 'Revenue',
+      change: 'Change',
+      growthRate: 'Growth Rate'
     }
   },
 

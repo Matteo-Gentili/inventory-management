@@ -2,6 +2,7 @@ export default {
   // Navigation
   nav: {
     overview: '概要',
+    reports: 'レポート',
     inventory: '在庫',
     orders: '注文',
     finance: '財務',
@@ -14,6 +15,8 @@ export default {
   // Dashboard
   dashboard: {
     title: '概要',
+    createPO: '発注書を作成',
+    viewPO: '発注書を表示',
     kpi: {
       title: '主要業績評価指標',
       inventoryTurnover: '在庫回転率',
@@ -228,6 +231,35 @@ export default {
     }
   },
 
+  // Reports
+  reports: {
+    title: '業績レポート',
+    description: '四半期ごとの業績指標と月次売上の推移',
+    noData: '選択したフィルターに該当する注文はありません。',
+    loadError: 'レポートを読み込めませんでした: {message}',
+    totalRevenue: '総売上',
+    avgMonthlyRevenue: '月平均売上',
+    totalOrders: '総注文数',
+    bestQuarter: '最高業績の四半期',
+    quarterlyPerformance: '四半期実績',
+    monthlyRevenueTrend: '月次売上推移',
+    monthOverMonth: '前月比分析',
+    quarterLabel: '{year}年 第{quarter}四半期',
+    notAvailable: '該当なし',
+    table: {
+      quarter: '四半期',
+      totalOrders: '総注文数',
+      totalRevenue: '総売上',
+      avgOrderValue: '平均注文額',
+      fulfillmentRate: '出荷完了率',
+      month: '月',
+      orders: '注文数',
+      revenue: '売上',
+      change: '増減',
+      growthRate: '成長率'
+    }
+  },
+
   // Filters
   filters: {
     timePeriod: '期間',
@@ -399,7 +431,14 @@ export default {
     '48V DC Power Supply Unit': '48V DC電源ユニット',
     'USB-C PD 100W Power Supply': 'USB-C PD 100W電源',
     'Battery Backup Power Supply': 'バッテリバックアップ電源',
-    'Adjustable Bench Power Supply': '可変ベンチ電源'
+    'Adjustable Bench Power Supply': '可変ベンチ電源',
+    'Electric Motor 5HP': '電動モーター 5HP',
+    'High-Temperature Gasket': '耐熱ガスケット',
+    'Industrial Widget Type A': '産業用ウィジェット タイプA',
+    'Logic Controller Board': 'ロジックコントローラーボード',
+    'Oil Filter Cartridge': 'オイルフィルターカートリッジ',
+    'Pressure Relief Valve': '圧力逃し弁',
+    'Steel Bearing Assembly': 'スチールベアリングアセンブリ'
   },
 
   // Customer Names
