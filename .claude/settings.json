@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -r '.tool_response.filePath // .tool_input.file_path' | { read -r f; case \"$f\" in \"$CLAUDE_PROJECT_DIR\"/client/src/*.js|\"$CLAUDE_PROJECT_DIR\"/client/src/*.vue|\"$CLAUDE_PROJECT_DIR\"/client/src/*.css) \"$CLAUDE_PROJECT_DIR\"/client/node_modules/.bin/prettier --log-level warn --write \"$f\" ;; esac; } 2>/dev/null || true",
+            "statusMessage": "Formatting with Prettier"
+          }
+        ]
+      }
+    ]
+  }
+}
